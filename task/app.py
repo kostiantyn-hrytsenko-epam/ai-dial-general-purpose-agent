@@ -16,7 +16,7 @@ from task.tools.rag.document_cache import DocumentCache
 from task.tools.rag.rag_tool import RagTool
 
 DIAL_ENDPOINT = os.getenv('DIAL_ENDPOINT', "http://localhost:8080")
-DEPLOYMENT_NAME = os.getenv('DEPLOYMENT_NAME', 'gpt-4o')
+DEPLOYMENT_NAME = os.getenv('DEPLOYMENT_NAME', 'claude-3-7-sonnet')
 # DEPLOYMENT_NAME = os.getenv('DEPLOYMENT_NAME', 'claude-sonnet-3-7')
 
 
@@ -37,36 +37,54 @@ class GeneralPurposeAgentApplication(ChatCompletion):
     async def _create_tools(self) -> list[BaseTool]:
         #TODO:
         # 1. Create list of BaseTool
+        list: list[BaseTool] = []
         # ---
         # At the beginning this list can be empty. We will add here tools after they will be implemented
         # ---
         # 2. Add ImageGenerationTool with DIAL_ENDPOINT
+        list.append(ImageGenerationTool(endpoint=DIAL_ENDPOINT))
         # 3. Add FileContentExtractionTool with DIAL_ENDPOINT
+        list.append(FileContentExtractionTool(endpoint=DIAL_ENDPOINT))
         # 4. Add RagTool with DIAL_ENDPOINT, DEPLOYMENT_NAME, and create DocumentCache (it has static method `create`)
+        list.append(RagTool(endpoint=DIAL_ENDPOINT, deployment_name=DEPLOYMENT_NAME, document_cache=DocumentCache().create()))
         # 5. Add PythonCodeInterpreterTool with DIAL_ENDPOINT, `http://localhost:8050/mcp` mcp_url, tool_name is
         #    `execute_code`, more detailed about tools see in repository https://github.com/khshanovskyi/mcp-python-code-interpreter
         # 6. Extend tools with MCP tools from `http://localhost:8051/mcp` (use method `_get_mcp_tools`)
         return []
 
     async def chat_completion(self, request: Request, response: Response) -> None:
-        #TODO:
-        # 1. If `self.tools` are absent then call `_create_tools` method and assign to the `self.tools`
-        # 2. Create `choice` (`with response.create_single_choice() as choice:`) and:
-        #   - Create GeneralPurposeAgent with:
-        #       - endpoint=DIAL_ENDPOINT
-        #       - system_prompt=SYSTEM_PROMPT
-        #       - tools=self.tools
-        #   - call `handle_request` on created agent with:
-        #       - choice=choice
-        #       - deployment_name=DEPLOYMENT_NAME
-        #       - request=request
-        #       - response=response
-        raise NotImplementedError()
+        # If `self.tools` are absent then call `_create_tools` method and assign to the `self.tools`
+        if not self.tools:
+            self.tools = await self._create_tools()
+        
+        # Create `choice` and handle request
+        with response.create_single_choice() as choice:
+            # Create GeneralPurposeAgent
+            agent = GeneralPurposeAgent(
+                endpoint=DIAL_ENDPOINT,
+                system_prompt=SYSTEM_PROMPT,
+                tools=self.tools
+            )
+            # Call `handle_request` on created agent
+            await agent.handle_request(
+                deployment_name=DEPLOYMENT_NAME,
+                choice=choice,
+                request=request,
+                response=response
+            )
 
-#TODO:
-# 1. Create DIALApp
-# 2. Create GeneralPurposeAgentApplication
-# 3. Add to created DIALApp chat_completion with:
-#       - deployment_name="general-purpose-agent"
-#       - impl=agent_app
-# 4. Run it with uvicorn: `uvicorn.run({CREATED_DIAL_APP}, port=5030, host="0.0.0.0")`
+# Create DIALApp
+app = DIALApp()
+
+# Create GeneralPurposeAgentApplication
+agent_app = GeneralPurposeAgentApplication()
+
+# Add to created DIALApp chat_completion
+app.add_chat_completion(
+    deployment_name="general-purpose-agent",
+    impl=agent_app
+)
+
+# Run it with uvicorn
+if __name__ == "__main__":
+    uvicorn.run(app, port=5030, host="192.168.1.26")

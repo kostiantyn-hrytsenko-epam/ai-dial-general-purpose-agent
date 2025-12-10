@@ -1,0 +1,7 @@
+.idea
+__pycache__
+generated
+microwave_faiss_index
+core/config.json
+core-data
+core-logs
