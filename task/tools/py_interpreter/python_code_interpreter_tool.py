@@ -137,26 +137,21 @@ class PythonCodeInterpreterTool(BaseTool):
                 #             Check if mime_type starts with `text/` or some of 'application/json', 'application/xml', is yes
                 #             then encode resource with 'utf-8' format (text will be present as bytes to upload to DIAL bucket).
                 #             Otherwise (binary file) decode it with `b64decode`
-                if isinstance(resource_content, str):
-                    # Text content
-                    if mime_type.startswith("text/") or mime_type in ["application/json", "application/xml"]:
-                        file_bytes = resource_content.encode('utf-8')
-                    else:
-                        # Base64 encoded text
-                        file_bytes = base64.b64decode(resource_content)
+                if mime_type.startswith("text/") or mime_type in ["application/json", "application/xml"]:
+                    file_bytes = resource_content.encode('utf-8')
                 else:
-                    # Binary content (already bytes)
-                    file_bytes = resource_content
-                
+                    # Base64 encoded text
+                    file_bytes = base64.b64decode(resource_content)
+
                 #           - Prepare URL to upload downloaded file: f"files/{(files_home / file_name).as_posix()}"
                 upload_path = f"files/{(files_home / file_name).as_posix()}"
                 
                 #           - Upload file with DIAL client
-                uploaded_url = dial_client.files.upload(upload_path, file_bytes, mime_type)
+                dial_client.files.upload(upload_path, file_bytes, mime_type)
                 
                 #           - Prepare Attachment with url, type (mime_type), and title (file_name)
                 attachment = Attachment(
-                    url=StrictStr(uploaded_url),
+                    url=StrictStr(upload_path),
                     type=StrictStr(mime_type),
                     title=StrictStr(file_name)
                 )
@@ -164,7 +159,10 @@ class PythonCodeInterpreterTool(BaseTool):
                 #           - Add attachment to stage and also add this attachment to choice (it will be chown in both stage and choice)
                 stage.add_attachment(attachment)
                 tool_call_params.choice.add_attachment(attachment)
-        
+
+            response_json[
+                "instructions"] = "Generates files have been provided to user, DON'T include links to them in response!"
+
         # 12. Check if execution_result output present and if yes iterate through all output results and cut it length
         #     to 1000 chars, it is needed to avoid high costs and context window overload
         if execution_result.output:

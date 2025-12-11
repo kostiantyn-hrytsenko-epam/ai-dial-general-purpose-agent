@@ -94,18 +94,22 @@ class MCPClient:
         return "\n".join(content_parts)
 
     async def get_resource(self, uri: AnyUrl) -> str | bytes:
-        """Get specific resource content"""
-        if self.session is None:
-            await self.connect()
-        
-        result: ReadResourceResult = await self.session.read_resource(uri)
-        
-        if isinstance(result.contents, TextResourceContents):
-            return result.contents.text
-        elif isinstance(result.contents, BlobResourceContents):
-            return result.contents.blob
+        if not self.session:
+            raise RuntimeError("MCP client not connected.")
+
+        resource_result: ReadResourceResult = await self.session.read_resource(uri)
+
+        if not resource_result.contents:
+            raise ValueError(f"No content in resource: {uri}")
+
+        content = resource_result.contents[0]
+
+        if isinstance(content, TextResourceContents):
+            return content.text
+        elif isinstance(content, BlobResourceContents):
+            return content.blob
         else:
-            raise ValueError(f"Unknown resource content type: {type(result.contents)}")
+            raise ValueError(f"Unexpected content type: {type(content)}")
 
     async def close(self):
         """Close connection to MCP server"""
