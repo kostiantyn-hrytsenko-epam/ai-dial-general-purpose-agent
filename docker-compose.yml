@@ -44,7 +44,7 @@ services:
   core:
     user: ${UID:-root}
     ports:
-      - "8081:8080"
+      - "8080:8080"
     image: local_aidial
 #    platform: linux/amd64
     environment:
@@ -60,8 +60,8 @@ services:
     volumes:
       - ./settings:/opt/settings
       - ${DIAL_DIR:-.}/core:/opt/config
-      - ${DIAL_DIR:-.}/core-logs/:/app/log
-      - ${DIAL_DIR:-.}/core-data/:/app/data
+#      - ${DIAL_DIR:-.}/core-logs/:/app/log
+#      - ${DIAL_DIR:-.}/core-data/:/app/data
 
   adapter-dial:
     image: epam/ai-dial-adapter-dial:development
@@ -77,3 +77,24 @@ services:
       DALLE3_DEPLOYMENTS: dall-e-3
       DIAL_URL: "http://core:8080"
       LOG_LEVEL: "INFO"
+
+  python-interpreter:
+    image: khshanovskyi/python-code-interpreter-mcp-server:latest
+    ports:
+      - "8050:8000"
+    environment:
+      LOG_LEVEL: "INFO"
+    restart: unless-stopped
+    mem_limit: 2G
+    cpus: 2.0
+
+  ddg-search:
+    image: khshanovskyi/ddg-mcp-server:latest
+    ports:
+      - "8051:8000"
+    environment:
+      LOG_LEVEL: "INFO"
+      MCP_TRANSPORT: "streamable-http"
+    restart: unless-stopped
+    mem_limit: 512M
+    cpus: 0.5

@@ -16,7 +16,7 @@ from task.tools.rag.document_cache import DocumentCache
 from task.tools.rag.rag_tool import RagTool
 
 DIAL_ENDPOINT = os.getenv('DIAL_ENDPOINT', "http://localhost:8080")
-DEPLOYMENT_NAME = os.getenv('DEPLOYMENT_NAME', 'claude-3-7-sonnet')
+DEPLOYMENT_NAME = os.getenv('DEPLOYMENT_NAME', 'gpt-4o')
 # DEPLOYMENT_NAME = os.getenv('DEPLOYMENT_NAME', 'claude-sonnet-3-7')
 
 
@@ -28,11 +28,15 @@ class GeneralPurposeAgentApplication(ChatCompletion):
     async def _get_mcp_tools(self, url: str) -> list[BaseTool]:
         #TODO:
         # 1. Create list of BaseTool
+        remote_tools: list[BaseTool] = []
         # 2. Create MCPClient
+        client = await MCPClient.create(url)
         # 3. Get tools, iterate through them and add them to created list as MCPTool where the client will be created
         #    MCPClient and mcp_tool_model will be the tool itself (see what `mcp_client.get_tools` returns).
+        for tool in await client.get_tools():
+            remote_tools.append(MCPTool(client=client, mcp_tool_model=tool))
         # 4. Return created tool list
-        raise NotImplementedError()
+        return remote_tools
 
     async def _create_tools(self) -> list[BaseTool]:
         #TODO:
@@ -49,8 +53,16 @@ class GeneralPurposeAgentApplication(ChatCompletion):
         list.append(RagTool(endpoint=DIAL_ENDPOINT, deployment_name=DEPLOYMENT_NAME, document_cache=DocumentCache().create()))
         # 5. Add PythonCodeInterpreterTool with DIAL_ENDPOINT, `http://localhost:8050/mcp` mcp_url, tool_name is
         #    `execute_code`, more detailed about tools see in repository https://github.com/khshanovskyi/mcp-python-code-interpreter
+        py_interpreter_mcp_url = os.getenv('PYINTERPRETER_MCP_URL', "http://localhost:8050/mcp")
+        list.append(await PythonCodeInterpreterTool.create(
+                mcp_url=py_interpreter_mcp_url,
+                tool_name="execute_code",
+                dial_endpoint=DIAL_ENDPOINT
+            ))
         # 6. Extend tools with MCP tools from `http://localhost:8051/mcp` (use method `_get_mcp_tools`)
-        return []
+        ddg_mcp_url = os.getenv('DDG_MCP_URL', "http://localhost:8051/mcp")
+        list.extend(await self._get_mcp_tools(ddg_mcp_url))
+        return list
 
     async def chat_completion(self, request: Request, response: Response) -> None:
         # If `self.tools` are absent then call `_create_tools` method and assign to the `self.tools`
@@ -87,4 +99,4 @@ app.add_chat_completion(
 
 # Run it with uvicorn
 if __name__ == "__main__":
-    uvicorn.run(app, port=5030, host="192.168.1.26")
+    uvicorn.run(app, port=5030, host="0.0.0.0")
